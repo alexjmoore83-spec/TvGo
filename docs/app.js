@@ -77,6 +77,8 @@
     searchQuery: '',
     currentChannel: null,
     hls: null,
+    playToken: 0,
+    statusTimer: null,
     favorites: new Set(),
     recent: [],
     pageLimit: 60,
@@ -468,12 +470,18 @@
      Playback Engine (hls.js + Safari native HLS fallback)
      ------------------------------------------------------------------------ */
 
-  function showPlayerStatus(text) {
+  function showPlayerStatus(text, showSpinner = true) {
     el.playerStatusText.textContent = text;
+    const spinner = el.playerStatus.querySelector('.spinner');
+    if (spinner) spinner.hidden = !showSpinner;
     el.playerStatus.hidden = false;
   }
 
   function hidePlayerStatus() {
+    if (state.statusTimer) {
+      clearTimeout(state.statusTimer);
+      state.statusTimer = null;
+    }
     el.playerStatus.hidden = true;
   }
 
@@ -485,8 +493,46 @@
     el.favCurrentBtn.setAttribute('aria-pressed', String(isFav));
   }
 
+  function startNativeFallback(ch, token, reasonIfBlocked) {
+    if (state.playToken !== token) return;
+    const video = el.video;
+    if (state.hls) {
+      state.hls.destroy();
+      state.hls = null;
+    }
+    const canNative = Boolean(video.canPlayType('application/vnd.apple.mpegurl'));
+    if (!canNative) {
+      showPlayerStatus(reasonIfBlocked || 'Blocked by browser CORS — works in Safari or TvGo Mac / Android TV app', false);
+      return;
+    }
+    video.preload = 'auto';
+    video.src = ch.url;
+    video.load();
+    video.play().catch(() => {});
+
+    const onReady = () => {
+      if (state.playToken !== token) return;
+      hidePlayerStatus();
+    };
+    const onErr = () => {
+      if (state.playToken !== token) return;
+      showPlayerStatus(reasonIfBlocked || 'Stream unavailable in this browser — works in Safari or TvGo Mac / Android TV app', false);
+    };
+    video.addEventListener('playing', onReady, { once: true });
+    video.addEventListener('canplay', onReady, { once: true });
+    video.addEventListener('error', onErr, { once: true });
+
+    if (state.statusTimer) clearTimeout(state.statusTimer);
+    state.statusTimer = setTimeout(() => {
+      if (state.playToken === token && !el.playerStatus.hidden && video.readyState < 2) {
+        showPlayerStatus(reasonIfBlocked || 'Timed out connecting — works in Safari or TvGo Mac / Android TV app', false);
+      }
+    }, 10000);
+  }
+
   function playChannel(ch) {
     if (!ch) return;
+    const token = ++state.playToken;
     state.currentChannel = ch;
     pushRecent(ch.id);
 
@@ -521,64 +567,88 @@
       state.hls.destroy();
       state.hls = null;
     }
+    if (state.statusTimer) {
+      clearTimeout(state.statusTimer);
+      state.statusTimer = null;
+    }
+    const video = el.video;
+    video.pause();
+    video.removeAttribute('src');
+    video.load();
+
     el.qualityWrap.hidden = true;
     el.qualitySelect.innerHTML = '';
 
-    showPlayerStatus(`Connecting to ${ch.name}…`);
+    showPlayerStatus(`Connecting to ${ch.name}…`, true);
 
-    const video = el.video;
-    const supportsNativeHls = Boolean(video.canPlayType('application/vnd.apple.mpegurl'));
-
-    // For non-CORS streams on Safari/Apple browsers, use native HLS directly (bypasses browser CORS XHR limits)
-    if (!ch.cors && supportsNativeHls) {
-      video.src = ch.url;
-      video.addEventListener('loadedmetadata', () => {
-        hidePlayerStatus();
-        video.play().catch(() => {});
-      }, { once: true });
-      video.addEventListener('error', () => {
-        showPlayerStatus('Stream unavailable in browser — try the TvGo Mac or Android TV app');
-      }, { once: true });
-    } else if (typeof Hls !== 'undefined' && Hls.isSupported()) {
+    if (typeof Hls !== 'undefined' && Hls.isSupported()) {
       const CustomLoader = createAdBlockHlsLoader();
       const hls = new Hls({
         enableWorker: true,
-        lowLatencyMode: true,
+        lowLatencyMode: false,
         backBufferLength: 30,
+        abrEwmaDefaultEstimate: 600000,
+        manifestLoadingMaxRetry: 2,
+        levelLoadingMaxRetry: 2,
+        fragLoadingMaxRetry: 2,
         loader: CustomLoader,
       });
       state.hls = hls;
       hls.loadSource(ch.url);
       hls.attachMedia(video);
 
+      const onPlaying = () => {
+        if (state.playToken === token) hidePlayerStatus();
+      };
+      video.addEventListener('playing', onPlaying, { once: true });
+      video.addEventListener('canplay', onPlaying, { once: true });
+
       hls.on(Hls.Events.MANIFEST_PARSED, (_, data) => {
-        hidePlayerStatus();
+        if (state.playToken !== token) return;
         populateQualityLevels(hls, data.levels || []);
+        showPlayerStatus(`Buffering ${ch.name}…`, true);
         video.play().catch(() => {});
       });
 
       hls.on(Hls.Events.ERROR, (_, data) => {
+        if (state.playToken !== token) return;
+        if (!data.fatal && data.type === Hls.ErrorTypes.NETWORK_ERROR && data.details === Hls.ErrorDetails.FRAG_LOAD_ERROR) {
+          // Immediately step down quality level if a high-bitrate CDN segment 500s
+          if (hls.currentLevel > 0) {
+            hls.nextLevel = hls.currentLevel - 1;
+          }
+          return;
+        }
         if (data.fatal) {
           if (!ch.cors) {
-            showPlayerStatus('Broadcaster blocks browser CORS here — works in Safari or the TvGo Mac / Android TV app');
+            startNativeFallback(
+              ch,
+              token,
+              'Broadcaster blocks browser CORS here — works in Safari (Mac/iPhone) or the TvGo Mac / Android TV app'
+            );
           } else if (data.type === Hls.ErrorTypes.NETWORK_ERROR) {
-            showPlayerStatus('Reconnecting stream…');
+            showPlayerStatus('Reconnecting stream…', true);
             hls.startLoad();
           } else if (data.type === Hls.ErrorTypes.MEDIA_ERROR) {
             hls.recoverMediaError();
           } else {
-            showPlayerStatus('Stream temporarily unavailable — try another channel');
+            showPlayerStatus('Stream temporarily unavailable — try another channel', false);
           }
         }
       });
-    } else if (supportsNativeHls) {
-      video.src = ch.url;
-      video.addEventListener('loadedmetadata', () => {
-        hidePlayerStatus();
-        video.play().catch(() => {});
-      }, { once: true });
+
+      state.statusTimer = setTimeout(() => {
+        if (state.playToken === token && !el.playerStatus.hidden && video.readyState < 2) {
+          showPlayerStatus(
+            ch.cors
+              ? 'Stream is slow to respond — try another channel or wait a moment'
+              : 'Broadcaster blocks browser CORS here — works in Safari or TvGo Mac / Android TV app',
+            false
+          );
+        }
+      }, 12000);
     } else {
-      showPlayerStatus('Your browser does not support HLS playback');
+      startNativeFallback(ch, token);
     }
 
     // Highlight active card without full re-render if visible
