@@ -15,7 +15,6 @@ import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
-import androidx.compose.foundation.focusable
 import androidx.compose.foundation.isSystemInDarkTheme
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
@@ -26,7 +25,6 @@ import androidx.compose.foundation.lazy.grid.items
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.foundation.text.BasicTextField
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material.icons.filled.*
@@ -43,7 +41,6 @@ import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.input.key.onPreviewKeyEvent
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
-import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
@@ -123,6 +120,8 @@ fun TvGoRootApp() {
     var selectedCategory by remember { mutableStateOf("ALL") }
     var searchQuery by remember { mutableStateOf("") }
     var countrySearch by remember { mutableStateOf("") }
+    var showSearchDialog by remember { mutableStateOf(false) }
+    var showCountryFilterDialog by remember { mutableStateOf(false) }
 
     var activeChannel by remember { mutableStateOf<Channel?>(null) }
 
@@ -267,37 +266,23 @@ fun TvGoRootApp() {
 
                         Spacer(Modifier.weight(1f))
 
-                        // Search Box
-                        Row(
-                            modifier = Modifier
-                                .widthIn(min = 180.dp, max = 320.dp)
-                                .height(40.dp)
-                                .clip(RoundedCornerShape(11.dp))
-                                .background(surfaceSoft)
-                                .border(1.dp, borderCol, RoundedCornerShape(11.dp))
-                                .padding(horizontal = 12.dp),
-                            verticalAlignment = Alignment.CenterVertically
+                        // Search Button (opens dialog on click so D-pad never gets trapped)
+                        TvFocusableChip(
+                            selected = searchQuery.isNotEmpty(),
+                            accentColor = Cyan,
+                            surfaceColor = surfaceSoft,
+                            textColor = textPrimary,
+                            onClick = { showSearchDialog = true }
                         ) {
-                            Icon(Icons.Default.Search, contentDescription = "Search", tint = textSecondary, modifier = Modifier.size(18.dp))
-                            Spacer(Modifier.width(8.dp))
-                            Box(modifier = Modifier.weight(1f)) {
-                                if (searchQuery.isEmpty()) {
-                                    Text("Search channels…", color = textSecondary, fontSize = 13.sp)
-                                }
-                                BasicTextField(
-                                    value = searchQuery,
-                                    onValueChange = { searchQuery = it },
-                                    singleLine = true,
-                                    textStyle = TextStyle(color = textPrimary, fontSize = 13.sp),
-                                    cursorBrush = SolidColor(Cyan),
-                                    modifier = Modifier.fillMaxWidth()
-                                )
-                            }
-                            if (searchQuery.isNotEmpty()) {
-                                IconButton(onClick = { searchQuery = "" }, modifier = Modifier.size(22.dp)) {
-                                    Icon(Icons.Default.Close, contentDescription = "Clear", tint = textSecondary, modifier = Modifier.size(15.dp))
-                                }
-                            }
+                            Icon(Icons.Default.Search, contentDescription = "Search", tint = Cyan, modifier = Modifier.size(16.dp))
+                            Spacer(Modifier.width(6.dp))
+                            Text(
+                                text = if (searchQuery.isEmpty()) "Search channels…" else "Search: $searchQuery",
+                                fontSize = 12.sp,
+                                fontWeight = FontWeight.SemiBold,
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis
+                            )
                         }
 
                         // Ad Shield Pill
@@ -412,29 +397,17 @@ fun TvGoRootApp() {
                                     color = textSecondary,
                                     modifier = Modifier.padding(horizontal = 8.dp, vertical = 4.dp)
                                 )
-                                Row(
-                                    modifier = Modifier
-                                        .fillMaxWidth()
-                                        .padding(bottom = 6.dp)
-                                        .clip(RoundedCornerShape(8.dp))
-                                        .background(surfaceSoft)
-                                        .padding(horizontal = 10.dp, vertical = 7.dp),
-                                    verticalAlignment = Alignment.CenterVertically
-                                ) {
-                                    Box(modifier = Modifier.weight(1f)) {
-                                        if (countrySearch.isEmpty()) {
-                                            Text("Filter countries…", color = textSecondary, fontSize = 12.sp)
-                                        }
-                                        BasicTextField(
-                                            value = countrySearch,
-                                            onValueChange = { countrySearch = it },
-                                            singleLine = true,
-                                            textStyle = TextStyle(color = textPrimary, fontSize = 12.sp),
-                                            cursorBrush = SolidColor(Cyan),
-                                            modifier = Modifier.fillMaxWidth()
-                                        )
-                                    }
-                                }
+                            }
+
+                            item {
+                                SidebarItemRow(
+                                    label = if (countrySearch.isEmpty()) "🔍  Filter countries…" else "🔍  Filter: $countrySearch",
+                                    count = filteredCountries.size,
+                                    selected = countrySearch.isNotEmpty(),
+                                    surfaceColor = surfaceSoft,
+                                    textColor = textPrimary,
+                                    onClick = { showCountryFilterDialog = true }
+                                )
                             }
 
                             items(filteredCountries, key = { it.code }) { c ->
@@ -537,8 +510,66 @@ fun TvGoRootApp() {
                     }
                 }
             }
+
+            if (showSearchDialog) {
+                FilterInputDialog(
+                    title = "Search Channels",
+                    placeholder = "Channel, country, or category…",
+                    initialValue = searchQuery,
+                    onApply = { searchQuery = it; showSearchDialog = false },
+                    onClear = { searchQuery = ""; showSearchDialog = false },
+                    onDismiss = { showSearchDialog = false }
+                )
+            }
+
+            if (showCountryFilterDialog) {
+                FilterInputDialog(
+                    title = "Filter Countries",
+                    placeholder = "Type country name or code…",
+                    initialValue = countrySearch,
+                    onApply = { countrySearch = it; showCountryFilterDialog = false },
+                    onClear = { countrySearch = ""; showCountryFilterDialog = false },
+                    onDismiss = { showCountryFilterDialog = false }
+                )
+            }
         }
     }
+}
+
+@Composable
+fun FilterInputDialog(
+    title: String,
+    placeholder: String,
+    initialValue: String,
+    onApply: (String) -> Unit,
+    onClear: () -> Unit,
+    onDismiss: () -> Unit
+) {
+    var draft by remember(initialValue) { mutableStateOf(initialValue) }
+    AlertDialog(
+        onDismissRequest = onDismiss,
+        title = { Text(title, fontWeight = FontWeight.Bold) },
+        text = {
+            OutlinedTextField(
+                value = draft,
+                onValueChange = { draft = it },
+                singleLine = true,
+                placeholder = { Text(placeholder) },
+                modifier = Modifier.fillMaxWidth()
+            )
+        },
+        confirmButton = {
+            Button(onClick = { onApply(draft) }) {
+                Text("Apply")
+            }
+        },
+        dismissButton = {
+            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                TextButton(onClick = onClear) { Text("Clear") }
+                TextButton(onClick = onDismiss) { Text("Cancel") }
+            }
+        }
+    )
 }
 
 @Composable
@@ -567,7 +598,6 @@ fun SidebarItemRow(
                 shape = RoundedCornerShape(10.dp)
             )
             .onFocusChanged { focused = it.isFocused }
-            .focusable()
             .clickable { onClick() }
             .padding(horizontal = 10.dp, vertical = 8.dp),
         verticalAlignment = Alignment.CenterVertically
@@ -616,7 +646,6 @@ fun TvFocusableChip(
                 shape = RoundedCornerShape(50)
             )
             .onFocusChanged { focused = it.isFocused }
-            .focusable()
             .clickable { onClick() }
             .padding(horizontal = 12.dp, vertical = 7.dp),
         verticalAlignment = Alignment.CenterVertically,
@@ -645,7 +674,6 @@ fun ChannelCard(
             .fillMaxWidth()
             .scale(if (focused) 1.03f else 1f)
             .onFocusChanged { focused = it.isFocused }
-            .focusable()
             .clickable { onPlay() },
         shape = RoundedCornerShape(14.dp),
         color = surfaceColor,
