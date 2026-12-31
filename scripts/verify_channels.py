@@ -29,6 +29,7 @@ except ImportError:
 ROOT_DIR = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 OUT_WEB_JSON = os.path.join(ROOT_DIR, "docs", "data", "channels.json")
 OUT_MAC_JSON = os.path.join(ROOT_DIR, "macos", "TvGo", "Resources", "channels.json")
+OUT_ANDROID_JSON = os.path.join(ROOT_DIR, "android", "app", "src", "main", "assets", "channels.json")
 
 MAX_PER_COUNTRY_CANDIDATES = 40
 MAX_PER_COUNTRY_VERIFIED = 25
@@ -526,7 +527,7 @@ def main():
         "channels": final_channels,
     }
 
-    for out_path in (OUT_WEB_JSON, OUT_MAC_JSON):
+    for out_path in (OUT_WEB_JSON, OUT_MAC_JSON, OUT_ANDROID_JSON):
         os.makedirs(os.path.dirname(out_path), exist_ok=True)
         with open(out_path, "w", encoding="utf-8") as f:
             json.dump(payload, f, ensure_ascii=False, separators=(",", ":"))

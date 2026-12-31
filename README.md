@@ -11,19 +11,22 @@
 <p align="center">
   <a href="https://alexjmoore83-spec.github.io/TvGo/"><img src="https://img.shields.io/badge/Live%20Web%20App-GitHub%20Pages-06B6D4?style=for-the-badge" alt="Live Web App" /></a>
   <a href="https://github.com/alexjmoore83-spec/TvGo/releases/latest/download/TvGo-v1.0.0-macOS-arm64.dmg"><img src="https://img.shields.io/badge/Download-macOS%20Apple%20Silicon%20(.dmg)-F43F5E?style=for-the-badge" alt="Download macOS DMG" /></a>
-  <img src="https://img.shields.io/badge/Channels-4%2C867%20Verified-10B981?style=for-the-badge" alt="Verified Channels" />
-  <img src="https://img.shields.io/badge/Countries-173-8B5CF6?style=for-the-badge" alt="173 Countries" />
+  <a href="https://github.com/alexjmoore83-spec/TvGo/releases/latest/download/TvGo-v1.0.0-AndroidTV.apk"><img src="https://img.shields.io/badge/Download-Android%20TV%20%2F%20Fire%20TV%20(.apk)-10B981?style=for-the-badge" alt="Download Android TV APK" /></a>
+  <img src="https://img.shields.io/badge/Countries-172-8B5CF6?style=for-the-badge" alt="172 Countries" />
 </p>
 
 ---
 
-**TvGo** is a fast, modern live television player built as both a zero-backend **GitHub Pages static web app** (`docs/`) and a **native Apple Silicon SwiftUI + AVKit macOS app** (`macos/`). Every channel is live-tested (playlist, variant, media segment, and CORS headers) and organized cleanly by country, with built-in **Ad Shield** protection and full **Dark & Light Mode** support.
+**TvGo** is a fast, modern live television player built as a zero-backend **GitHub Pages static web app** (`docs/`), a **native Apple Silicon SwiftUI + AVKit macOS app** (`macos/`), and a **native Android TV / Fire TV Kotlin + Media3 app** (`android/`). Every channel is live-tested (playlist, variant, media segment, and CORS headers) and organized cleanly by country, with built-in **Ad Shield** protection and full **Dark & Light Mode** support.
 
 ## Live Demo & Downloads
 
-- **Web App (GitHub Pages)**: [https://alexjmoore83-spec.github.io/TvGo/](https://alexjmoore83-spec.github.io/TvGo/)
+- **Web App (GitHub Pages)**: [https://alexjmoore83-spec.github.io/TvGo/](https://alexjmoore83-spec.github.io/TvGo/) *(also works in Smart TV browsers on Samsung Tizen & LG webOS)*
 - **Apple Silicon macOS App (`.dmg`)**: [Download TvGo-v1.0.0-macOS-arm64.dmg](https://github.com/alexjmoore83-spec/TvGo/releases/latest/download/TvGo-v1.0.0-macOS-arm64.dmg) (macOS 14+, Apple Silicon `arm64`)
   - Open the `.dmg`, drag **TvGo** into **Applications**. (Since it is ad-hoc signed, if macOS Gatekeeper asks on first launch, run `xattr -cr /Applications/TvGo.app` or use **System Settings → Privacy & Security → Open Anyway**.)
+- **Android TV / Google TV / Onn Box / Amazon Fire Stick (`.apk`)**: [Download TvGo-v1.0.0-AndroidTV.apk](https://github.com/alexjmoore83-spec/TvGo/releases/latest/download/TvGo-v1.0.0-AndroidTV.apk)
+  - Sideload via **Downloader** app or `adb install TvGo-v1.0.0-AndroidTV.apk`. Supports full D-pad remote navigation (`▲/▼` channel zapping in fullscreen, favorites, dark/light mode, and Media3 ExoPlayer Ad Shield).
+  - *Note for Samsung & LG TVs*: Samsung TVs run Tizen and LG TVs run webOS rather than Android; use the Web App in your TV browser or connect an Onn Android TV box / Fire TV Stick / Google TV streamer to run the APK.
 
 ## Screenshots
 

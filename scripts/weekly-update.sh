@@ -33,8 +33,8 @@ rm -rf "$STAGE_DIR"
 hdiutil verify "$DMG_PATH"
 
 echo "=== 6. Publishing updates to GitHub (main + Release v1.0.0) ==="
-if ! git diff --quiet docs/data/channels.json macos/TvGo/Resources/channels.json; then
-  git add docs/data/channels.json macos/TvGo/Resources/channels.json
+if ! git diff --quiet docs/data/channels.json macos/TvGo/Resources/channels.json android/app/src/main/assets/channels.json; then
+  git add docs/data/channels.json macos/TvGo/Resources/channels.json android/app/src/main/assets/channels.json
   git commit -m "chore: weekly verified channel catalog update"
   git push origin main
   if command -v gh >/dev/null 2>&1; then

@@ -35,13 +35,13 @@ jobs:
       - name: Commit and push updated channels
         id: commit
         run: |
-          if git diff --quiet docs/data/channels.json macos/TvGo/Resources/channels.json; then
+          if git diff --quiet docs/data/channels.json macos/TvGo/Resources/channels.json android/app/src/main/assets/channels.json; then
             echo "No channel changes detected."
             echo "changed=false" >> "$GITHUB_OUTPUT"
           else
             git config user.name "github-actions[bot]"
             git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
-            git add docs/data/channels.json macos/TvGo/Resources/channels.json
+            git add docs/data/channels.json macos/TvGo/Resources/channels.json android/app/src/main/assets/channels.json
             git commit -m "chore: weekly live-verified channel catalog update"
             git push
             echo "changed=true" >> "$GITHUB_OUTPUT"
