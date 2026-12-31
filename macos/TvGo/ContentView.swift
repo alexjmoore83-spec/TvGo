@@ -40,14 +40,14 @@ struct ContentView: View {
                 }
             }
         }
-        .navigationTitle("TvGo")
+        .navigationTitle("")
         .toolbar {
             ToolbarItem(placement: .navigation) {
-                HStack(spacing: 9) {
-                    TvGoMark(size: 28)
-                    VStack(alignment: .leading, spacing: 0) {
+                HStack(spacing: 8) {
+                    TvGoMark(size: 26)
+                    VStack(alignment: .leading, spacing: 1) {
                         Text("TvGo")
-                            .font(.headline.weight(.heavy))
+                            .font(.subheadline.weight(.heavy))
                             .foregroundStyle(
                                 LinearGradient(
                                     colors: [.cyan, .purple, .pink, .orange],
@@ -55,11 +55,17 @@ struct ContentView: View {
                                     endPoint: .trailing
                                 )
                             )
-                        Text("\(store.channels.count) verified streams")
-                            .font(.caption2)
+                            .lineLimit(1)
+                        Text("\(store.channels.count) channels")
+                            .font(.caption2.weight(.medium))
                             .foregroundStyle(.secondary)
+                            .lineLimit(1)
                     }
+                    .fixedSize(horizontal: true, vertical: false)
                 }
+                .padding(.horizontal, 8)
+                .padding(.vertical, 2)
+                .fixedSize(horizontal: true, vertical: false)
             }
 
             ToolbarItemGroup(placement: .primaryAction) {
@@ -121,7 +127,8 @@ struct ContentView: View {
                     }
                 }
                 .pickerStyle(.segmented)
-                .frame(width: 112)
+                .frame(width: 120)
+                .fixedSize()
             }
         }
         .preferredColorScheme(themePref.colorScheme)
