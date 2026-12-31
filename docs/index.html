@@ -220,7 +220,13 @@
     <section class="channels-section" aria-label="Channel list">
       <div class="grid-meta-bar">
         <span id="resultsCount">Loading channels…</span>
-        <span class="cors-note">Verified web-playable HLS streams · Zero ads</span>
+        <div class="grid-meta-right">
+          <label class="cors-filter-toggle" title="Hide streams that require Safari or the native TvGo Mac/Android TV app">
+            <input type="checkbox" id="corsOnlyToggle" />
+            <span>Browser-CORS only</span>
+          </label>
+          <span class="cors-note">Verified HLS streams · Zero ads</span>
+        </div>
       </div>
       <div class="channel-grid" id="channelGrid"></div>
       <div class="empty-state" id="emptyState" hidden>

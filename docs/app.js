@@ -70,6 +70,7 @@
     allChannels: [],
     webChannels: [],
     countries: [],
+    corsOnly: false,
     selectedCountry: 'ALL',
     selectedCategory: 'ALL',
     activeView: 'all', // 'all' | 'favorites' | 'recent'
@@ -120,6 +121,7 @@
     categoryStrip: document.getElementById('categoryStrip'),
     channelGrid: document.getElementById('channelGrid'),
     resultsCount: document.getElementById('resultsCount'),
+    corsOnlyToggle: document.getElementById('corsOnlyToggle'),
     emptyState: document.getElementById('emptyState'),
     loadMoreWrap: document.getElementById('loadMoreWrap'),
     loadMoreBtn: document.getElementById('loadMoreBtn'),
@@ -525,7 +527,19 @@
     showPlayerStatus(`Connecting to ${ch.name}…`);
 
     const video = el.video;
-    if (typeof Hls !== 'undefined' && Hls.isSupported()) {
+    const supportsNativeHls = Boolean(video.canPlayType('application/vnd.apple.mpegurl'));
+
+    // For non-CORS streams on Safari/Apple browsers, use native HLS directly (bypasses browser CORS XHR limits)
+    if (!ch.cors && supportsNativeHls) {
+      video.src = ch.url;
+      video.addEventListener('loadedmetadata', () => {
+        hidePlayerStatus();
+        video.play().catch(() => {});
+      }, { once: true });
+      video.addEventListener('error', () => {
+        showPlayerStatus('Stream unavailable in browser — try the TvGo Mac or Android TV app');
+      }, { once: true });
+    } else if (typeof Hls !== 'undefined' && Hls.isSupported()) {
       const CustomLoader = createAdBlockHlsLoader();
       const hls = new Hls({
         enableWorker: true,
@@ -545,7 +559,9 @@
 
       hls.on(Hls.Events.ERROR, (_, data) => {
         if (data.fatal) {
-          if (data.type === Hls.ErrorTypes.NETWORK_ERROR) {
+          if (!ch.cors) {
+            showPlayerStatus('Broadcaster blocks browser CORS here — works in Safari or the TvGo Mac / Android TV app');
+          } else if (data.type === Hls.ErrorTypes.NETWORK_ERROR) {
             showPlayerStatus('Reconnecting stream…');
             hls.startLoad();
           } else if (data.type === Hls.ErrorTypes.MEDIA_ERROR) {
@@ -555,7 +571,7 @@
           }
         }
       });
-    } else if (video.canPlayType('application/vnd.apple.mpegurl')) {
+    } else if (supportsNativeHls) {
       video.src = ch.url;
       video.addEventListener('loadedmetadata', () => {
         hidePlayerStatus();
@@ -604,8 +620,12 @@
      Rendering UI
      ------------------------------------------------------------------------ */
 
+  function countryCountForMode(c) {
+    return state.corsOnly ? c.webCount : c.count;
+  }
+
   function renderCountries() {
-    const activeCountries = state.countries.filter((c) => c.webCount > 0);
+    const activeCountries = state.countries.filter((c) => countryCountForMode(c) > 0);
     el.countrySummary.textContent = `${activeCountries.length} verified countries`;
 
     const frag = document.createDocumentFragment();
@@ -620,7 +640,7 @@
       const btn = document.createElement('button');
       btn.type = 'button';
       btn.className = `country-chip${state.selectedCountry === c.code ? ' active' : ''}`;
-      btn.innerHTML = `<span>${c.flag}</span><span>${escapeHtml(c.name)}</span><span class="chip-count">${c.webCount}</span>`;
+      btn.innerHTML = `<span>${c.flag}</span><span>${escapeHtml(c.name)}</span><span class="chip-count">${countryCountForMode(c)}</span>`;
       btn.onclick = () => selectCountry(c.code);
       frag.appendChild(btn);
     });
@@ -632,7 +652,7 @@
 
   function renderCountriesModalGrid() {
     const q = (el.countrySearchInput.value || '').trim().toLowerCase();
-    const activeCountries = state.countries.filter((c) => c.webCount > 0);
+    const activeCountries = state.countries.filter((c) => countryCountForMode(c) > 0);
     const filtered = q
       ? activeCountries.filter((c) => c.name.toLowerCase().includes(q) || c.code.toLowerCase().includes(q))
       : activeCountries;
@@ -649,7 +669,7 @@
       const btn = document.createElement('button');
       btn.type = 'button';
       btn.className = `country-tile${state.selectedCountry === c.code ? ' active' : ''}`;
-      btn.innerHTML = `<span class="country-tile-left"><span>${c.flag}</span><span class="country-tile-name">${escapeHtml(c.name)}</span></span><span class="chip-count">${c.webCount}</span>`;
+      btn.innerHTML = `<span class="country-tile-left"><span>${c.flag}</span><span class="country-tile-name">${escapeHtml(c.name)}</span></span><span class="chip-count">${countryCountForMode(c)}</span>`;
       btn.onclick = () => { selectCountry(c.code); closeModal(); };
       frag.appendChild(btn);
     });
@@ -783,7 +803,8 @@
 
       const meta = document.createElement('div');
       meta.className = 'card-meta';
-      meta.innerHTML = `<span class="card-cat-tag">${escapeHtml(ch.group)}</span><span class="card-live"><span class="pulse-dot"></span>LIVE</span>`;
+      const safariTag = ch.cors ? '' : '<span class="card-safari-tag" title="No browser CORS header: plays in Safari or TvGo native apps">Safari / App</span>';
+      meta.innerHTML = `<span class="card-cat-tag">${escapeHtml(ch.group)}</span>${safariTag}<span class="card-live"><span class="pulse-dot"></span>LIVE</span>`;
 
       body.append(title, meta);
       card.append(top, body);
@@ -939,18 +960,34 @@
     });
   }
 
+  function applyChannelMode() {
+    state.webChannels = state.corsOnly
+      ? state.allChannels.filter((c) => c.cors === true)
+      : state.allChannels;
+    const activeCountries = state.countries.filter((c) => countryCountForMode(c) > 0);
+    el.statsBadge.textContent = `${state.webChannels.length} live channels · ${activeCountries.length} countries`;
+  }
+
   async function initData() {
     try {
       const res = await fetch('./data/channels.json');
       if (!res.ok) throw new Error('HTTP ' + res.status);
       const data = await res.json();
       state.allChannels = data.channels || [];
-      // Show CORS-verified channels on GitHub Pages web app so every channel plays directly
-      state.webChannels = state.allChannels.filter((c) => c.cors === true);
       state.countries = data.countries || [];
+      applyChannelMode();
 
-      const activeCountries = state.countries.filter((c) => c.webCount > 0);
-      el.statsBadge.textContent = `${state.webChannels.length} live channels · ${activeCountries.length} countries`;
+      if (el.corsOnlyToggle) {
+        el.corsOnlyToggle.checked = state.corsOnly;
+        el.corsOnlyToggle.addEventListener('change', (e) => {
+          state.corsOnly = e.target.checked;
+          state.pageLimit = 60;
+          applyChannelMode();
+          renderCountries();
+          renderCategories();
+          renderChannels();
+        });
+      }
 
       renderCountries();
       renderCategories();
