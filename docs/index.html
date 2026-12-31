@@ -1,0 +1,270 @@
+<!DOCTYPE html>
+<html lang="en" data-theme="dark">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>TvGo — Ad-Free Live TV by Country</title>
+  <meta name="description" content="Stream verified live TV channels separated by country with built-in ad blocking in dark and light modes." />
+  <meta name="theme-color" content="#080B14" id="metaThemeColor" />
+  <link rel="manifest" href="./manifest.webmanifest" />
+  <link rel="icon" type="image/svg+xml" href="./icons/tvgo-logo.svg" />
+  <link rel="icon" type="image/png" sizes="64x64" href="./icons/favicon-64.png" />
+  <link rel="apple-touch-icon" href="./icons/apple-touch-icon.png" />
+  <link rel="stylesheet" href="./styles.css" />
+  <script>
+    // Apply saved theme immediately to prevent flash of wrong theme
+    (function () {
+      try {
+        var saved = localStorage.getItem('tvgo_theme') || 'system';
+        var resolved = saved === 'system'
+          ? (window.matchMedia('(prefers-color-scheme: light)').matches ? 'light' : 'dark')
+          : saved;
+        document.documentElement.setAttribute('data-theme', resolved);
+        document.documentElement.setAttribute('data-theme-pref', saved);
+      } catch (e) {}
+    })();
+  </script>
+</head>
+<body>
+  <!-- Ambient Multicolor Mesh Background -->
+  <div class="ambient-bg" aria-hidden="true">
+    <div class="orb orb-cyan"></div>
+    <div class="orb orb-violet"></div>
+    <div class="orb orb-coral"></div>
+    <div class="orb orb-amber"></div>
+  </div>
+
+  <!-- Top Navigation Bar -->
+  <header class="topbar">
+    <div class="topbar-inner">
+      <a href="#top" class="brand" id="brandHome" aria-label="TvGo Home">
+        <img src="./icons/tvgo-logo.svg" alt="TvGo logo" class="brand-icon" width="40" height="40" />
+        <div class="brand-text">
+          <span class="brand-name">TvGo</span>
+          <span class="brand-tag" id="statsBadge">Loading verified channels…</span>
+        </div>
+      </a>
+
+      <div class="search-wrap">
+        <svg class="search-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+          <circle cx="11" cy="11" r="8"/><path d="m21 21-4.3-4.3"/>
+        </svg>
+        <input id="searchInput" type="search" placeholder="Search channels, countries, categories…" autocomplete="off" spellcheck="false" aria-label="Search channels" />
+        <kbd class="search-kbd" id="searchKbd">/</kbd>
+      </div>
+
+      <div class="topbar-actions">
+        <!-- Ad Shield Button + Popover -->
+        <div class="adshield-wrap">
+          <button type="button" class="pill-btn adshield-btn active" id="adShieldBtn" aria-expanded="false" title="TvGo Ad Shield">
+            <svg class="shield-svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+              <path d="M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10z"/>
+              <path d="m9 12 2 2 4-4"/>
+            </svg>
+            <span class="adshield-label">Ad Shield</span>
+            <span class="adshield-count" id="adBlockedCount">0</span>
+          </button>
+
+          <div class="popover-card" id="adShieldPopover" hidden>
+            <div class="popover-head">
+              <div>
+                <h4>TvGo Ad Shield</h4>
+                <p>Active stream & tracker protection</p>
+              </div>
+              <label class="switch">
+                <input type="checkbox" id="adShieldToggle" checked />
+                <span class="slider"></span>
+              </label>
+            </div>
+            <ul class="shield-stats">
+              <li><span>SSAI / SCTE-35 Ad Breaks Stripped</span><strong id="statSsai">0</strong></li>
+              <li><span>Ad Discontinuity Pods Blocked</span><strong id="statPods">0</strong></li>
+              <li><span>Ad & Tracker Requests Blocked</span><strong id="statTrackers">0</strong></li>
+            </ul>
+            <p class="popover-note">Strips server-side ad breaks from HLS manifests and blocks ad-tech beacons before playback.</p>
+          </div>
+        </div>
+
+        <!-- Theme Switcher -->
+        <div class="theme-segmented" role="group" aria-label="Color theme">
+          <button type="button" class="theme-btn" data-theme-choice="light" title="Light Mode" aria-label="Light Mode">
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="4"/><path d="M12 2v2M12 20v2M4.93 4.93l1.41 1.41M17.66 17.66l1.41 1.41M2 12h2M20 12h2M6.34 17.66l-1.41 1.41M19.07 4.93l-1.41 1.41"/></svg>
+          </button>
+          <button type="button" class="theme-btn" data-theme-choice="dark" title="Dark Mode" aria-label="Dark Mode">
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 3a6 6 0 0 0 9 9 9 9 0 1 1-9-9Z"/></svg>
+          </button>
+          <button type="button" class="theme-btn" data-theme-choice="system" title="System Theme" aria-label="System Theme">
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="2" y="3" width="20" height="14" rx="2"/><path d="M8 21h8M12 17v4"/></svg>
+          </button>
+        </div>
+      </div>
+    </div>
+  </header>
+
+  <main class="container" id="top">
+    <!-- Theater Player Section -->
+    <section class="player-stage" id="playerStage">
+      <div class="player-glow" aria-hidden="true"></div>
+      <div class="player-shell">
+        <div class="video-frame" id="videoFrame">
+          <video id="videoPlayer" playsinline controls preload="none"></video>
+
+          <!-- Idle Graphic Hero State -->
+          <div class="idle-hero" id="idleHero">
+            <div class="hero-graphic" aria-hidden="true">
+              <div class="wave-ring wave-1"></div>
+              <div class="wave-ring wave-2"></div>
+              <div class="wave-ring wave-3"></div>
+              <img src="./icons/tvgo-logo.svg" alt="" class="hero-emblem" />
+            </div>
+            <div class="hero-copy">
+              <div class="hero-pill">
+                <span class="pulse-dot"></span>
+                <span>100% Verified Live Streams · Zero Ads</span>
+              </div>
+              <h1>Watch Live TV Around the World</h1>
+              <p>Every channel is live-tested before listing, organized cleanly by country, and protected by TvGo Ad Shield.</p>
+              <div class="hero-quick-actions">
+                <button type="button" class="primary-grad-btn" id="surpriseMeBtn">
+                  <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><polygon points="6 3 20 12 6 21 6 3"/></svg>
+                  <span>Play Featured Channel</span>
+                </button>
+                <button type="button" class="glass-btn" id="openCountriesBtn">
+                  <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="10"/><path d="M12 2a14.5 14.5 0 0 0 0 20 14.5 14.5 0 0 0 0-20"/><path d="M2 12h20"/></svg>
+                  <span>Browse All Countries</span>
+                </button>
+              </div>
+            </div>
+          </div>
+
+          <!-- Loading / Status Toast Overlay -->
+          <div class="player-status" id="playerStatus" hidden>
+            <div class="spinner"></div>
+            <span id="playerStatusText">Connecting to live stream…</span>
+          </div>
+        </div>
+
+        <!-- Now Playing Bar -->
+        <div class="now-playing-bar" id="nowPlayingBar">
+          <div class="np-left">
+            <div class="np-logo-wrap" id="npLogoWrap">
+              <img id="npLogo" src="" alt="" hidden />
+              <span id="npInitials" class="np-initials">TV</span>
+            </div>
+            <div class="np-meta">
+              <div class="np-title-row">
+                <h2 id="npTitle">Select a channel to start watching</h2>
+                <span class="live-chip" id="npLiveChip" hidden><span class="pulse-dot"></span> LIVE</span>
+                <span class="shield-chip" id="npShieldChip" hidden>Ad-Free</span>
+              </div>
+              <p class="np-sub" id="npSub">Verified streams separated by country · Dark &amp; Light mode ready</p>
+            </div>
+          </div>
+
+          <div class="np-controls">
+            <div class="quality-wrap" id="qualityWrap" hidden>
+              <label for="qualitySelect" class="sr-only">Stream Quality</label>
+              <select id="qualitySelect" class="control-select" title="Video quality"></select>
+            </div>
+            <button type="button" class="icon-ctrl-btn" id="prevChBtn" title="Previous channel" aria-label="Previous channel" disabled>
+              <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><polygon points="19 20 9 12 19 4 19 20"/><line x1="5" y1="19" x2="5" y2="5"/></svg>
+            </button>
+            <button type="button" class="icon-ctrl-btn" id="nextChBtn" title="Next channel" aria-label="Next channel" disabled>
+              <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><polygon points="5 4 15 12 5 20 5 4"/><line x1="19" y1="5" x2="19" y2="19"/></svg>
+            </button>
+            <button type="button" class="icon-ctrl-btn" id="favCurrentBtn" title="Favorite channel" aria-label="Favorite channel" disabled>
+              <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><polygon points="12 2 15.09 8.26 22 9.27 17 14.14 18.18 21.02 12 17.77 5.82 21.02 7 14.14 2 9.27 8.91 8.26 12 2"/></svg>
+            </button>
+            <button type="button" class="icon-ctrl-btn" id="pipBtn" title="Picture-in-Picture" aria-label="Picture-in-Picture" disabled>
+              <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="2" y="4" width="20" height="16" rx="2"/><rect x="12" y="11" width="8" height="6" rx="1"/></svg>
+            </button>
+            <button type="button" class="icon-ctrl-btn" id="theaterBtn" title="Theater Mode" aria-label="Theater Mode">
+              <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="2" y="5" width="20" height="14" rx="2"/></svg>
+            </button>
+            <button type="button" class="icon-ctrl-btn" id="fullscreenBtn" title="Fullscreen" aria-label="Fullscreen">
+              <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M8 3H5a2 2 0 0 0-2 2v3M21 8V5a2 2 0 0 0-2-2h-3M3 16v3a2 2 0 0 0 2 2h3M16 21h3a2 2 0 0 0 2-2v-3"/></svg>
+            </button>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <!-- Country Selector Strip -->
+    <section class="filters-section" aria-label="Filter by country and category">
+      <div class="section-header">
+        <div class="section-title-group">
+          <h3>Countries</h3>
+          <span class="section-sub" id="countrySummary">Explore live TV separated by country</span>
+        </div>
+        <button type="button" class="text-action-btn" id="allCountriesModalBtn">
+          <span>All Countries</span>
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="m9 18 6-6-6-6"/></svg>
+        </button>
+      </div>
+
+      <div class="country-strip" id="countryStrip" role="tablist" aria-label="Countries"></div>
+
+      <!-- View Tabs + Category Pills -->
+      <div class="toolbar-row">
+        <div class="view-tabs" role="tablist">
+          <button type="button" class="view-tab active" data-view="all">All Channels</button>
+          <button type="button" class="view-tab" data-view="favorites">Favorites <span class="tab-badge" id="favCountBadge">0</span></button>
+          <button type="button" class="view-tab" data-view="recent">Recent</button>
+        </div>
+
+        <div class="category-strip" id="categoryStrip" role="tablist" aria-label="Categories"></div>
+      </div>
+    </section>
+
+    <!-- Channels Grid -->
+    <section class="channels-section" aria-label="Channel list">
+      <div class="grid-meta-bar">
+        <span id="resultsCount">Loading channels…</span>
+        <span class="cors-note">Verified web-playable HLS streams · Zero ads</span>
+      </div>
+      <div class="channel-grid" id="channelGrid"></div>
+      <div class="empty-state" id="emptyState" hidden>
+        <div class="empty-graphic">📺</div>
+        <h4>No matching channels found</h4>
+        <p>Try clearing your search or choosing another country or category.</p>
+        <button type="button" class="glass-btn" id="resetFiltersBtn">Reset Filters</button>
+      </div>
+      <div class="load-more-wrap" id="loadMoreWrap" hidden>
+        <button type="button" class="glass-btn" id="loadMoreBtn">Load More Channels</button>
+      </div>
+    </section>
+  </main>
+
+  <!-- All Countries Picker Modal -->
+  <div class="modal-backdrop" id="countriesModal" hidden>
+    <div class="modal-panel" role="dialog" aria-modal="true" aria-labelledby="countriesModalTitle">
+      <div class="modal-header">
+        <div>
+          <h3 id="countriesModalTitle">Browse by Country</h3>
+          <p id="countriesModalSub">Every country listed below has live-verified, working channels</p>
+        </div>
+        <button type="button" class="icon-ctrl-btn" id="closeCountriesModal" aria-label="Close">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M18 6 6 18M6 6l12 12"/></svg>
+        </button>
+      </div>
+      <div class="modal-search-wrap">
+        <input type="search" id="countrySearchInput" placeholder="Filter countries…" autocomplete="off" />
+      </div>
+      <div class="countries-grid" id="countriesModalGrid"></div>
+    </div>
+  </div>
+
+  <footer class="app-footer">
+    <div class="footer-inner">
+      <div class="footer-brand">
+        <img src="./icons/tvgo-logo.svg" alt="" width="24" height="24" />
+        <span><strong>TvGo</strong> · Live Global TV without ads</span>
+      </div>
+      <p class="footer-note">Built for GitHub Pages &amp; Apple Silicon macOS · Channels sourced &amp; live-verified from open IPTV catalogs.</p>
+    </div>
+  </footer>
+
+  <script src="./hls.min.js"></script>
+  <script src="./app.js"></script>
+</body>
+</html>

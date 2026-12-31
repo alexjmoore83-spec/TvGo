@@ -1,0 +1,7 @@
+macos/.build/
+build/
+assets/TvGo.iconset/
+assets/tvgo-icon-raw.jpg
+.DS_Store
+__pycache__/
+*.pyc
