@@ -1,9 +1,11 @@
 #!/usr/bin/env python3
 """
 TvGo Channel Verifier & Curated Dataset Builder
-Pulls candidate channels from freetvgarden-data-v2 and mahvareh-online,
-live-tests every stream (master/media playlist + actual media segment + CORS),
-and outputs a clean, country-grouped verified JSON dataset for Web & macOS.
+Self-contained updater: fetches latest open IPTV playlists from mahvareh-online,
+freetvgarden-data-v2, iptv-org, Free-TV/IPTV, DarkNamaTv/FaTv, persiana-tv-epg,
+and Efeisot/iptv; live-tests every candidate stream (master/media playlist +
+actual media segment + CORS); and writes verified country-grouped JSON for
+both the GitHub Pages web app and the native macOS app.
 """
 
 import concurrent.futures
@@ -24,9 +26,9 @@ try:
 except ImportError:
     CA_FILE = None
 
-REPOS_DIR = "/Users/alexmoore/.gemini/antigravity/brain/c1514186-3dba-4813-95cf-7d9144037a77/scratch/repos"
-OUT_WEB_JSON = "/Users/alexmoore/.gemini/antigravity/scratch/TvGo/docs/data/channels.json"
-OUT_MAC_JSON = "/Users/alexmoore/.gemini/antigravity/scratch/TvGo/macos/TvGo/Resources/channels.json"
+ROOT_DIR = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
+OUT_WEB_JSON = os.path.join(ROOT_DIR, "docs", "data", "channels.json")
+OUT_MAC_JSON = os.path.join(ROOT_DIR, "macos", "TvGo", "Resources", "channels.json")
 
 MAX_PER_COUNTRY_CANDIDATES = 40
 MAX_PER_COUNTRY_VERIFIED = 25
@@ -96,9 +98,7 @@ SSL_CTX.verify_mode = ssl.CERT_REQUIRED
 
 def normalize_country(code: str) -> str:
     code = (code or "").strip().upper()
-    if code == "UK":
-        return "GB"
-    return code
+    return "GB" if code == "UK" else code
 
 
 def country_flag(code: str) -> str:
@@ -110,9 +110,7 @@ def country_flag(code: str) -> str:
 
 
 def country_name(code: str) -> str:
-    if code in COUNTRY_NAMES:
-        return COUNTRY_NAMES[code][0]
-    return code
+    return COUNTRY_NAMES[code][0] if code in COUNTRY_NAMES else code
 
 
 def normalize_group(g: str) -> str:
@@ -153,7 +151,6 @@ def normalize_group(g: str) -> str:
         return mapping[g]
     if g.lower() in mapping:
         return mapping[g.lower()]
-    # Keep first category if semicolon-separated
     first = g.split(";")[0].strip()
     return first[:28] if first else "General"
 
@@ -171,12 +168,21 @@ def is_clean_candidate(name: str, group: str, url: str) -> bool:
     return True
 
 
-def parse_m3u(path: str, default_country: str):
+def fetch_text(url: str, timeout: float = 15.0) -> str:
+    req = urllib.request.Request(
+        url,
+        headers={
+            "User-Agent": "TvGo-ChannelUpdater/1.0 (+https://github.com/alexjmoore83-spec/TvGo)",
+            "Accept": "*/*",
+        },
+    )
+    with urllib.request.urlopen(req, timeout=timeout, context=SSL_CTX) as resp:
+        return resp.read().decode("utf-8", errors="replace")
+
+
+def parse_m3u_text(text: str, default_country: str, default_language: str = ""):
     items = []
-    if not os.path.exists(path):
-        return items
-    with open(path, "r", encoding="utf-8", errors="replace") as f:
-        lines = [l.strip() for l in f]
+    lines = [l.strip() for l in text.splitlines()]
     meta = None
     for line in lines:
         if line.startswith("#EXTINF"):
@@ -190,7 +196,7 @@ def parse_m3u(path: str, default_country: str):
                 "logo": logo_m.group(1) if logo_m else "",
                 "group": group_m.group(1) if group_m else "General",
                 "country": normalize_country(country_m.group(1) if country_m else default_country),
-                "language": lang_m.group(1) if lang_m else "",
+                "language": (lang_m.group(1) if lang_m else "") or default_language,
             }
         elif line and not line.startswith("#") and meta:
             meta["url"] = line
@@ -219,7 +225,6 @@ def load_candidates():
             return
         seen_urls.add(url)
 
-        # Score candidate for prioritizing best channels per country during verification
         score = priority_boost
         if logo:
             score += 3
@@ -237,81 +242,75 @@ def load_candidates():
             "_score": score,
         })
 
-    # 1. Load mahvareh-online curated lists first (high quality IR/TR/AR)
+    print("Fetching fresh upstream channel lists...", flush=True)
+
+    # 1. mahvareh-online curated lists
     for fn in ["persian-channels.json", "persiana-channels.json"]:
-        p = os.path.join(REPOS_DIR, "mahvareh-online/data", fn)
-        if os.path.exists(p):
-            with open(p, "r", encoding="utf-8") as f:
-                data = json.load(f)
+        url = f"https://raw.githubusercontent.com/mahvareh-online/mahvareh-online/main/data/{fn}"
+        try:
+            data = json.loads(fetch_text(url))
             for ch in data.get("playable", []):
                 ch_copy = dict(ch)
                 ch_copy["country"] = "IR"
                 ch_copy["language"] = "Persian"
                 add_item(ch_copy, priority_boost=10 if ch.get("cors") == "*" else 4)
+        except Exception as e:
+            print(f"  Warning: failed to fetch {fn}: {e}", flush=True)
 
-    for fn, ccode, lang in [
-        ("darknama.m3u", "IR", "Persian"),
-        ("darknama-alt.m3u", "IR", "Persian"),
-        ("darknama-tr.m3u", "TR", "Turkish"),
-        ("darknama-ar.m3u", "SA", "Arabic"),
-    ]:
-        for ch in parse_m3u(os.path.join(REPOS_DIR, "mahvareh-online/web", fn), ccode):
-            if not ch.get("language"):
-                ch["language"] = lang
-            add_item(ch, priority_boost=8)
-
-    # Extra Iran & Turkey open-source playlists
-    extra_m3us = [
-        ("extra/persiana_final.m3u", "IR", "Persian", 9),
-        ("extra/iptvorg_ir.m3u", "IR", "Persian", 7),
-        ("extra/iptvorg_fas.m3u", "IR", "Persian", 7),
-        ("extra/freetv_ir.m3u8", "IR", "Persian", 8),
-        ("freetvgarden-data-v2/iptv/countries/ir.m3u", "IR", "Persian", 7),
-        ("freetvgarden-data-v2/iptv/languages/fas.m3u", "IR", "Persian", 7),
-        ("extra/iptvorg_tr.m3u", "TR", "Turkish", 8),
-        ("extra/iptvorg_tur.m3u", "TR", "Turkish", 7),
-        ("extra/freetv_tr.m3u8", "TR", "Turkish", 8),
-        ("extra/efeisot_tr.m3u", "TR", "Turkish", 7),
-        ("freetvgarden-data-v2/iptv/countries/tr.m3u", "TR", "Turkish", 7),
-        ("freetvgarden-data-v2/iptv/languages/tur.m3u", "TR", "Turkish", 7),
-        ("extra/iptvorg_us.m3u", "US", "English", 7),
-        ("extra/freetv_us.m3u8", "US", "English", 8),
-        ("freetvgarden-data-v2/iptv/countries/us.m3u", "US", "English", 7),
-        ("extra/iptvorg_gb.m3u", "GB", "English", 7),
-        ("extra/freetv_gb.m3u8", "GB", "English", 8),
-        ("freetvgarden-data-v2/iptv/countries/uk.m3u", "GB", "English", 7),
-        ("extra/iptvorg_au.m3u", "AU", "English", 7),
-        ("extra/freetv_au.m3u8", "AU", "English", 8),
-        ("freetvgarden-data-v2/iptv/countries/au.m3u", "AU", "English", 7),
-        ("extra/iptvorg_de.m3u", "DE", "German", 7),
-        ("extra/freetv_de.m3u8", "DE", "German", 8),
-        ("freetvgarden-data-v2/iptv/countries/de.m3u", "DE", "German", 7),
-        ("extra/iptvorg_it.m3u", "IT", "Italian", 7),
-        ("extra/freetv_it.m3u8", "IT", "Italian", 8),
-        ("freetvgarden-data-v2/iptv/countries/it.m3u", "IT", "Italian", 7),
-        ("extra/iptvorg_fr.m3u", "FR", "French", 7),
-        ("extra/freetv_fr.m3u8", "FR", "French", 8),
-        ("freetvgarden-data-v2/iptv/countries/fr.m3u", "FR", "French", 7),
-        ("extra/iptvorg_ca.m3u", "CA", "English", 7),
-        ("extra/freetv_ca.m3u8", "CA", "English", 8),
-        ("freetvgarden-data-v2/iptv/countries/ca.m3u", "CA", "English", 7),
+    mahvareh_m3us = [
+        ("https://raw.githubusercontent.com/mahvareh-online/mahvareh-online/main/web/darknama.m3u", "IR", "Persian", 8),
+        ("https://raw.githubusercontent.com/mahvareh-online/mahvareh-online/main/web/darknama-alt.m3u", "IR", "Persian", 8),
+        ("https://raw.githubusercontent.com/mahvareh-online/mahvareh-online/main/web/darknama-tr.m3u", "TR", "Turkish", 8),
+        ("https://raw.githubusercontent.com/mahvareh-online/mahvareh-online/main/web/darknama-ar.m3u", "SA", "Arabic", 8),
     ]
-    for rel_p, ccode, lang, boost in extra_m3us:
-        for ch in parse_m3u(os.path.join(REPOS_DIR, rel_p), ccode):
-            ch["country"] = ccode
-            if not ch.get("language"):
-                ch["language"] = lang
-            add_item(ch, priority_boost=boost)
 
-    # FaTv channels.json (primary + alternate HTTPS sources)
-    fatv_path = os.path.join(REPOS_DIR, "extra/fatv_channels.json")
-    if os.path.exists(fatv_path):
-        with open(fatv_path, "r", encoding="utf-8") as f:
-            fatv = json.load(f)
+    # 2. Expanded country sources (IR, TR, US, GB, AU, DE, IT, FR, CA) + freetvgarden custom
+    extra_m3us = [
+        ("https://raw.githubusercontent.com/Samhouston010/persiana-tv-epg/main/final.m3u", "IR", "Persian", 9),
+        ("https://iptv-org.github.io/iptv/countries/ir.m3u", "IR", "Persian", 7),
+        ("https://iptv-org.github.io/iptv/languages/fas.m3u", "IR", "Persian", 7),
+        ("https://raw.githubusercontent.com/Free-TV/IPTV/master/playlists/playlist_iran.m3u8", "IR", "Persian", 8),
+        ("https://iptv-org.github.io/iptv/countries/tr.m3u", "TR", "Turkish", 8),
+        ("https://iptv-org.github.io/iptv/languages/tur.m3u", "TR", "Turkish", 7),
+        ("https://raw.githubusercontent.com/Free-TV/IPTV/master/playlists/playlist_turkey.m3u8", "TR", "Turkish", 8),
+        ("https://raw.githubusercontent.com/Efeisot/iptv/main/Ulusal_Yerel.m3u", "TR", "Turkish", 7),
+        ("https://iptv-org.github.io/iptv/countries/us.m3u", "US", "English", 7),
+        ("https://raw.githubusercontent.com/Free-TV/IPTV/master/playlists/playlist_usa.m3u8", "US", "English", 8),
+        ("https://iptv-org.github.io/iptv/countries/uk.m3u", "GB", "English", 7),
+        ("https://raw.githubusercontent.com/Free-TV/IPTV/master/playlists/playlist_uk.m3u8", "GB", "English", 8),
+        ("https://iptv-org.github.io/iptv/countries/au.m3u", "AU", "English", 7),
+        ("https://raw.githubusercontent.com/Free-TV/IPTV/master/playlists/playlist_australia.m3u8", "AU", "English", 8),
+        ("https://iptv-org.github.io/iptv/countries/de.m3u", "DE", "German", 7),
+        ("https://raw.githubusercontent.com/Free-TV/IPTV/master/playlists/playlist_germany.m3u8", "DE", "German", 8),
+        ("https://iptv-org.github.io/iptv/countries/it.m3u", "IT", "Italian", 7),
+        ("https://raw.githubusercontent.com/Free-TV/IPTV/master/playlists/playlist_italy.m3u8", "IT", "Italian", 8),
+        ("https://iptv-org.github.io/iptv/countries/fr.m3u", "FR", "French", 7),
+        ("https://raw.githubusercontent.com/Free-TV/IPTV/master/playlists/playlist_france.m3u8", "FR", "French", 8),
+        ("https://iptv-org.github.io/iptv/countries/ca.m3u", "CA", "English", 7),
+        ("https://raw.githubusercontent.com/Free-TV/IPTV/master/playlists/playlist_canada.m3u8", "CA", "English", 8),
+        ("https://raw.githubusercontent.com/abhijeet620380/freetvgarden-data-v2/main/custom-channels/india-custom.m3u", "IN", "Hindi", 8),
+    ]
+
+    for url, ccode, lang, boost in mahvareh_m3us + extra_m3us:
+        try:
+            txt = fetch_text(url)
+            for ch in parse_m3u_text(txt, ccode, lang):
+                ch["country"] = ccode
+                add_item(ch, priority_boost=boost)
+        except Exception as e:
+            print(f"  Warning: failed to fetch {url}: {e}", flush=True)
+
+    # 3. DarkNamaTv/FaTv channels.json
+    try:
+        fatv = json.loads(fetch_text("https://raw.githubusercontent.com/DarkNamaTv/FaTv/main/data/channels.json"))
         for ch in fatv.get("channels", []):
             base_name = (ch.get("channel_name_en") or ch.get("channel_name") or "").strip()
             persian_name = (ch.get("channel_name") or "").strip()
-            display_name = f"{persian_name} ({base_name})" if persian_name and base_name and persian_name != base_name else (persian_name or base_name)
+            display_name = (
+                f"{persian_name} ({base_name})"
+                if persian_name and base_name and persian_name != base_name
+                else (persian_name or base_name)
+            )
             logo = (ch.get("channel_image") or "").strip()
             group = ch.get("category_name_en") or ch.get("category_name") or "General"
             if ch.get("channel_url"):
@@ -334,21 +333,19 @@ def load_candidates():
                         "logo": logo,
                         "url": s_url,
                     }, priority_boost=5)
+    except Exception as e:
+        print(f"  Warning: failed to fetch FaTv channels.json: {e}", flush=True)
 
-    # 2. Load freetvgarden custom-channels
-    custom_m3u = os.path.join(REPOS_DIR, "freetvgarden-data-v2/custom-channels/india-custom.m3u")
-    for ch in parse_m3u(custom_m3u, "IN"):
-        add_item(ch, priority_boost=8)
+    # 4. freetvgarden-data-v2 status.json (global 180+ countries)
+    try:
+        st = json.loads(fetch_text("https://raw.githubusercontent.com/abhijeet620380/freetvgarden-data-v2/main/iptv/status.json", timeout=30.0))
+        for ch in st:
+            if ch.get("status") == "live":
+                add_item(ch, priority_boost=2)
+    except Exception as e:
+        print(f"  Warning: failed to fetch freetvgarden status.json: {e}", flush=True)
 
-    # 3. Load freetvgarden status.json
-    status_path = os.path.join(REPOS_DIR, "freetvgarden-data-v2/iptv/status.json")
-    with open(status_path, "r", encoding="utf-8") as f:
-        st = json.load(f)
-    for ch in st:
-        if ch.get("status") == "live":
-            add_item(ch, priority_boost=2)
-
-    # Sort and cap candidates per country (expanded cap for IR & TR)
+    # Sort and cap candidates per country (expanded cap for target countries)
     candidates = []
     for ccode, lst in sorted(by_country.items()):
         lst.sort(key=lambda x: (-x["_score"], x["name"]))
@@ -360,7 +357,7 @@ def load_candidates():
 def fetch_url(url: str, max_bytes: int = 131072, method: str = "GET", headers_extra=None):
     headers = {
         "User-Agent": "Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/18.0 Safari/605.1.15",
-        "Origin": "https://tvgo.github.io",
+        "Origin": "https://alexjmoore83-spec.github.io",
         "Accept": "*/*",
     }
     if headers_extra:
@@ -376,14 +373,13 @@ def fetch_url(url: str, max_bytes: int = 131072, method: str = "GET", headers_ex
 
 def check_cors(hdrs: dict) -> bool:
     acao = hdrs.get("access-control-allow-origin", "").strip()
-    return acao == "*" or "tvgo.github.io" in acao
+    return acao == "*" or "alexjmoore83-spec.github.io" in acao
 
 
 def extract_variant_or_segment(playlist_text: str, base_url: str):
     lines = [l.strip() for l in playlist_text.splitlines() if l.strip()]
     is_master = any(l.startswith("#EXT-X-STREAM-INF") for l in lines)
     if is_master:
-        # Pick first valid variant URL
         for i, l in enumerate(lines):
             if l.startswith("#EXT-X-STREAM-INF"):
                 for j in range(i + 1, len(lines)):
@@ -391,7 +387,6 @@ def extract_variant_or_segment(playlist_text: str, base_url: str):
                         return "variant", urllib.parse.urljoin(base_url, lines[j])
         return "none", None
 
-    # Media playlist: check #EXTINF segments (also check #EXT-X-MAP if fMP4)
     for l in lines:
         if l.startswith("#EXT-X-MAP:"):
             m = re.search(r'URI="([^"]+)"', l)
@@ -437,7 +432,6 @@ def verify_channel(ch: dict):
         if not next_url.startswith("https://"):
             return None
 
-        # Verify actual media segment is reachable and non-empty
         s_status, s_hdrs, s_body, _ = fetch_url(
             next_url, max_bytes=2048, headers_extra={"Range": "bytes=0-2047"}
         )
@@ -445,7 +439,6 @@ def verify_channel(ch: dict):
             return None
         cors_ok = cors_ok and check_cors(s_hdrs)
 
-        # Clean output object
         return {
             "id": re.sub(r"[^a-zA-Z0-9_-]+", "-", f"{ch['country'].lower()}-{ch['name'].lower()}").strip("-")[:64],
             "name": ch["name"],
@@ -463,6 +456,10 @@ def verify_channel(ch: dict):
 def main():
     t0 = time.time()
     candidates = load_candidates()
+    if not candidates:
+        print("Error: no candidates loaded; aborting to preserve existing catalog.", file=sys.stderr)
+        sys.exit(1)
+
     print(f"Loaded {len(candidates)} candidate channels across countries. Starting live probe ({WORKERS} workers)...", flush=True)
 
     verified = []
@@ -474,13 +471,15 @@ def main():
             res = fut.result()
             if res:
                 verified.append(res)
-            if done % 300 == 0 or done == len(candidates):
+            if done % 400 == 0 or done == len(candidates):
                 print(f"  Probed {done}/{len(candidates)} — verified working: {len(verified)}", flush=True)
 
-    # Group by country, prefer CORS-enabled channels first, cap per country
+    if len(verified) < 100:
+        print(f"Error: suspiciously low verified count ({len(verified)}); aborting overwrite.", file=sys.stderr)
+        sys.exit(1)
+
     by_country = defaultdict(list)
     seen_names_per_country = defaultdict(set)
-    # Sort so CORS=True and channels with logo come first
     verified.sort(key=lambda x: (not x["cors"], not bool(x["logo"]), x["name"]))
     for ch in verified:
         c = ch["country"]
@@ -507,7 +506,6 @@ def main():
         })
         final_channels.extend(chs)
 
-    # Deduplicate IDs globally
     used_ids = set()
     for idx, ch in enumerate(final_channels):
         base = ch["id"] or f"ch-{idx}"

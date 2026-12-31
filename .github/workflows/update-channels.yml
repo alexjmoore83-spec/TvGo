@@ -1,0 +1,71 @@
+name: Weekly Channel Check & Live Web Update
+
+on:
+  schedule:
+    # Every Sunday at 07:00 UTC (2:00 AM EST / 3:00 AM EDT)
+    - cron: "0 7 * * 0"
+  workflow_dispatch:
+
+permissions:
+  contents: write
+  pages: write
+  id-token: write
+
+concurrency:
+  group: "weekly-channel-update"
+  cancel-in-progress: false
+
+jobs:
+  update-channels:
+    runs-on: ubuntu-latest
+    outputs:
+      changed: ${{ steps.commit.outputs.changed }}
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Set up Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+
+      - name: Live-test and update channel catalog
+        run: python3 -u scripts/verify_channels.py
+
+      - name: Commit and push updated channels
+        id: commit
+        run: |
+          if git diff --quiet docs/data/channels.json macos/TvGo/Resources/channels.json; then
+            echo "No channel changes detected."
+            echo "changed=false" >> "$GITHUB_OUTPUT"
+          else
+            git config user.name "github-actions[bot]"
+            git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+            git add docs/data/channels.json macos/TvGo/Resources/channels.json
+            git commit -m "chore: weekly live-verified channel catalog update"
+            git push
+            echo "changed=true" >> "$GITHUB_OUTPUT"
+          fi
+
+  deploy-pages:
+    needs: update-channels
+    if: needs.update-channels.outputs.changed == 'true'
+    environment:
+      name: github-pages
+      url: ${{ steps.deployment.outputs.page_url }}
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout updated main
+        uses: actions/checkout@v4
+
+      - name: Setup Pages
+        uses: actions/configure-pages@v5
+
+      - name: Upload artifact
+        uses: actions/upload-pages-artifact@v3
+        with:
+          path: "docs"
+
+      - name: Deploy to GitHub Pages
+        id: deployment
+        uses: actions/deploy-pages@v4
