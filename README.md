@@ -10,18 +10,20 @@
 
 <p align="center">
   <a href="https://alexjmoore83-spec.github.io/TvGo/"><img src="https://img.shields.io/badge/Live%20Web%20App-GitHub%20Pages-06B6D4?style=for-the-badge" alt="Live Web App" /></a>
+  <a href="https://github.com/alexjmoore83-spec/TvGo/releases/latest/download/TvGo-v1.0.0-macOS-arm64.dmg"><img src="https://img.shields.io/badge/Download-macOS%20Apple%20Silicon%20(.dmg)-F43F5E?style=for-the-badge" alt="Download macOS DMG" /></a>
   <img src="https://img.shields.io/badge/Channels-4%2C867%20Verified-10B981?style=for-the-badge" alt="Verified Channels" />
   <img src="https://img.shields.io/badge/Countries-173-8B5CF6?style=for-the-badge" alt="173 Countries" />
-  <img src="https://img.shields.io/badge/macOS-Apple%20Silicon%20(arm64)-F43F5E?style=for-the-badge" alt="Apple Silicon macOS" />
 </p>
 
 ---
 
 **TvGo** is a fast, modern live television player built as both a zero-backend **GitHub Pages static web app** (`docs/`) and a **native Apple Silicon SwiftUI + AVKit macOS app** (`macos/`). Every channel is live-tested (playlist, variant, media segment, and CORS headers) and organized cleanly by country, with built-in **Ad Shield** protection and full **Dark & Light Mode** support.
 
-## Live Demo
+## Live Demo & Downloads
 
 - **Web App (GitHub Pages)**: [https://alexjmoore83-spec.github.io/TvGo/](https://alexjmoore83-spec.github.io/TvGo/)
+- **Apple Silicon macOS App (`.dmg`)**: [Download TvGo-v1.0.0-macOS-arm64.dmg](https://github.com/alexjmoore83-spec/TvGo/releases/latest/download/TvGo-v1.0.0-macOS-arm64.dmg) (macOS 14+, Apple Silicon `arm64`)
+  - Open the `.dmg`, drag **TvGo** into **Applications**. (Since it is ad-hoc signed, if macOS Gatekeeper asks on first launch, run `xattr -cr /Applications/TvGo.app` or use **System Settings → Privacy & Security → Open Anyway**.)
 
 ## Screenshots
 
